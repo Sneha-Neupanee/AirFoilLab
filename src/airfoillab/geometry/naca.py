@@ -82,7 +82,7 @@ def generate_naca4(
         - 0.1260 * x
         - 0.3516 * x**2
         + 0.2843 * x**3
-        - 0.1015 * x**4
+        - 0.1036 * x**4
     )
 
     # Local camber-line angle

@@ -28,7 +28,7 @@ def build_panels(
     # Build one continuous contour:
     # upper surface: trailing edge -> leading edge
     # lower surface: leading edge -> trailing edge
-    points = np.vstack((upper[::-1], lower[1:]))
+    points = np.vstack((upper[::-1], lower[1:-1]))
 
     # Ensure the contour has counterclockwise orientation.
     x = points[:, 0]
