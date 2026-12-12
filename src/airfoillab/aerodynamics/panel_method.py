@@ -202,11 +202,15 @@ def solve_panel_method(
     ) / chord
 
     return {
-        "panels": panels,
-        "source_strengths": source_strengths,
-        "gamma": float(gamma),
-        "tangential_velocity": tangential_velocity,
-        "cp": cp,
-        "cl": float(cl),
-        "alpha": float(alpha),
-    }
+    "panels": panels,
+    "source_strengths": source_strengths,
+    "gamma": float(gamma),
+    "source_velocity": source_velocity,
+    "vortex_velocity": vortex_velocity,
+    "freestream": freestream,
+    "tangential_velocity": tangential_velocity,
+    "cp": cp,
+    "cl": float(cl),
+    "alpha": float(alpha),
+    "v_inf": float(v_inf),
+}
