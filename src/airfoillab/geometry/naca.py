@@ -2,32 +2,14 @@
 import numpy as np
 
 
-def generate_naca4(
-    designation: str,
-    n_points: int = 100,
-    chord: float = 1.0,
+def _generate_geometry(
+    m: float,
+    p: float,
+    t: float,
+    n_points: int,
+    chord: float,
 ) -> dict:
-    """
-    Generate the geometry of a NACA 4-digit airfoil.
-
-    Parameters
-    ----------
-    designation : str
-        Four-digit NACA designation, e.g. "0012" or "2412".
-    n_points : int
-        Number of points along each airfoil surface.
-    chord : float
-        Airfoil chord length in meters (or another consistent unit).
-
-    Returns
-    -------
-    dict
-        x, camber, upper, and lower surface coordinates.
-    """
-
-    # Validate inputs
-    if len(designation) != 4 or not designation.isdigit():
-        raise ValueError("Designation must contain exactly four digits.")
+    """Generate a four-digit NACA-style airfoil from continuous parameters."""
 
     if n_points < 2:
         raise ValueError("n_points must be at least 2.")
@@ -35,18 +17,15 @@ def generate_naca4(
     if chord <= 0:
         raise ValueError("Chord length must be positive.")
 
-    # Extract NACA parameters
-    m = int(designation[0]) / 100
-    p = int(designation[1]) / 10
-    t = int(designation[2:]) / 100
+    if not 0 <= m < 1:
+        raise ValueError("Maximum camber must be between 0 and 1.")
 
-    if t <= 0:
-        raise ValueError("Airfoil thickness must be positive.")
+    if not 0 < t < 1:
+        raise ValueError("Thickness must be between 0 and 1.")
 
-    if m > 0 and p == 0:
-        raise ValueError("A cambered airfoil must have a nonzero camber position.")
+    if m > 0 and not 0 < p < 1:
+        raise ValueError("Camber position must be between 0 and 1.")
 
-    # Cosine spacing: more points near the leading and trailing edges
     beta = np.linspace(0, np.pi, n_points)
     x = (1 - np.cos(beta)) / 2
 
@@ -76,7 +55,7 @@ def generate_naca4(
             2 * m / (1 - p)**2 * (p - x[aft])
         )
 
-    # Thickness distribution
+    # Thickness distribution (closed trailing edge)
     yt = 5 * t * (
         0.2969 * np.sqrt(x)
         - 0.1260 * x
@@ -85,18 +64,14 @@ def generate_naca4(
         - 0.1036 * x**4
     )
 
-    # Local camber-line angle
     theta = np.arctan(dyc_dx)
 
-    # Upper surface
     xu = x - yt * np.sin(theta)
     yu = yc + yt * np.cos(theta)
 
-    # Lower surface
     xl = x + yt * np.sin(theta)
     yl = yc - yt * np.cos(theta)
 
-    # Scale coordinates by chord length
     upper = np.column_stack((xu, yu)) * chord
     lower = np.column_stack((xl, yl)) * chord
     camber = np.column_stack((x, yc)) * chord
@@ -107,3 +82,73 @@ def generate_naca4(
         "upper": upper,
         "lower": lower,
     }
+
+
+def generate_naca4(
+    designation: str,
+    n_points: int = 100,
+    chord: float = 1.0,
+) -> dict:
+    """
+    Generate a standard four-digit NACA airfoil.
+
+    Example: NACA 2412
+    Maximum camber = 2%
+    Camber position = 40%
+    Thickness = 12%
+    """
+
+    if (
+        len(designation) != 4
+        or not designation.isdigit()
+    ):
+        raise ValueError(
+            "Designation must contain exactly four digits."
+        )
+
+    m = int(designation[0]) / 100
+    p = int(designation[1]) / 10
+    t = int(designation[2:]) / 100
+
+    if t <= 0:
+        raise ValueError("Airfoil thickness must be positive.")
+
+    if m > 0 and p == 0:
+        raise ValueError(
+            "A cambered airfoil must have a nonzero camber position."
+        )
+
+    return _generate_geometry(
+        m=m,
+        p=p,
+        t=t,
+        n_points=n_points,
+        chord=chord,
+    )
+
+
+def generate_custom_airfoil(
+    max_camber: float = 0.02,
+    camber_position: float = 0.4,
+    thickness: float = 0.12,
+    n_points: int = 160,
+    chord: float = 1.0,
+) -> dict:
+    """
+    Generate a custom four-digit NACA-style airfoil.
+
+    Parameters are fractions, not percentages.
+
+    Example:
+        max_camber=0.025 means 2.5%
+        camber_position=0.35 means 35% chord
+        thickness=0.13 means 13%
+    """
+
+    return _generate_geometry(
+        m=max_camber,
+        p=camber_position,
+        t=thickness,
+        n_points=n_points,
+        chord=chord,
+    )
