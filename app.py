@@ -1,11 +1,13 @@
 import html
 
+import numpy as np
 import streamlit as st
 import matplotlib.pyplot as plt
 from airfoillab.optimization.optimizer import optimize_airfoil
 from airfoillab.visualization.flow_plots import plot_velocity_field
 from airfoillab.aerodynamics.polar import analyze_polar
 from airfoillab.visualization.polar_plots import plot_aerodynamic_polar
+from airfoillab.visualization.performance_plots import compare_airfoils
 
 from airfoillab.geometry.naca import (
     generate_naca4,
@@ -460,11 +462,152 @@ else:
         "Run an aerodynamic analysis first to generate a report."
     )
 
-st.divider()
+# ============================================================
+# AERODYNAMIC POLAR ANALYSIS
+# ============================================================
 
-st.caption(
-    "AirfoilLab | 2D Aerodynamic Analysis and Airfoil Optimization"
+st.divider()
+st.header("Aerodynamic Polar Analysis")
+
+st.write(
+    "Analyze aerodynamic performance across multiple "
+    "angles of attack."
 )
+
+polar_min = st.number_input(
+    "Minimum angle of attack (°)",
+    min_value=-15.0,
+    max_value=10.0,
+    value=-4.0,
+    step=1.0,
+    key="polar_min",
+)
+
+polar_max = st.number_input(
+    "Maximum angle of attack (°)",
+    min_value=-5.0,
+    max_value=25.0,
+    value=12.0,
+    step=1.0,
+    key="polar_max",
+)
+
+polar_step = st.number_input(
+    "Angle increment (°)",
+    min_value=0.5,
+    max_value=5.0,
+    value=2.0,
+    step=0.5,
+    key="polar_step",
+)
+
+if st.button("Generate Aerodynamic Polar"):
+
+    if polar_min >= polar_max:
+        st.error("Maximum angle must exceed minimum angle.")
+
+    elif airfoil_type != "NACA 4-Digit":
+        st.warning(
+            "Polar analysis currently supports NACA 4-digit "
+            "airfoils only."
+        )
+
+    elif not valid_designation:
+        st.error("Enter a valid four-digit NACA designation.")
+
+    else:
+        angles = np.arange(
+            polar_min,
+            polar_max + polar_step / 2,
+            polar_step,
+        ).tolist()
+
+        try:
+            with st.spinner("Calculating aerodynamic polar..."):
+
+                polar_results = analyze_polar(
+                    designation=designation,
+                    angles=angles,
+                    reynolds=reynolds,
+                    n_points=n_points,
+                    chord=chord,
+                )
+
+            st.session_state["polar_results"] = polar_results
+
+        except (RuntimeError, TimeoutError, ValueError) as error:
+            st.error(f"Polar analysis failed: {error}")
+
+if "polar_results" in st.session_state:
+
+    polar_results = st.session_state["polar_results"]
+
+    st.subheader("Aerodynamic Polar Curves")
+
+    polar_fig = plot_aerodynamic_polar(polar_results)
+
+    st.pyplot(polar_fig)
+    plt.close(polar_fig)
+
+    st.subheader("Polar Data")
+    st.dataframe(polar_results, use_container_width=True)
+
+# ============================================================
+# MULTI-AIRFOIL COMPARISON
+# ============================================================
+
+st.divider()
+st.header("Multi-Airfoil Comparison")
+
+st.write(
+    "Compare aerodynamic performance of multiple NACA "
+    "airfoils under the same operating conditions."
+)
+
+comparison_designations = st.multiselect(
+    "Select airfoils",
+    options=["0009", "0012", "0015", "0018", "2412", "4412", "4415", "6412"],
+    default=["0012", "2412", "4412"],
+)
+
+if st.button("Compare Airfoils"):
+
+    if len(comparison_designations) < 2:
+        st.warning("Select at least two airfoils.")
+
+    else:
+        try:
+            with st.spinner("Comparing airfoils using XFOIL..."):
+
+                comparison_fig, comparison_axes = compare_airfoils(
+                    designations=comparison_designations,
+                    angles=list(range(-4, 13, 2)),
+                    reynolds=reynolds,
+                    n_points=n_points,
+                    chord=chord,
+                )
+
+            plt.close(comparison_fig)
+
+            st.session_state["comparison_fig"] = comparison_fig
+            st.session_state["comparison_settings"] = {
+                "designations": list(comparison_designations),
+                "reynolds": reynolds,
+            }
+
+        except (RuntimeError, TimeoutError, ValueError) as error:
+            st.error(f"Airfoil comparison failed: {error}")
+
+if "comparison_fig" in st.session_state:
+
+    st.pyplot(st.session_state["comparison_fig"])
+
+    comparison_settings = st.session_state["comparison_settings"]
+
+    st.caption(
+        f"Airfoils: {', '.join(comparison_settings['designations'])} | "
+        f"Reynolds number: {comparison_settings['reynolds']:,}"
+    )
 
 # --------------------------------------------------
 # AIRFOIL OPTIMIZATION
@@ -644,8 +787,6 @@ st.write(
 
 if geometry is not None:
 
-    import numpy as np
-
     upper_coords = np.asarray(geometry["upper"], dtype=float)
     lower_coords = np.asarray(geometry["lower"], dtype=float)
 
@@ -705,97 +846,9 @@ if geometry is not None:
             f"Exported {len(coordinates)} coordinate points "
             f"for {airfoil_name}."
         )
-        
-# ============================================================
-# AERODYNAMIC POLAR ANALYSIS
-# ============================================================
 
-st.header("Aerodynamic Polar Analysis")
+st.divider()
 
-st.write(
-    "Analyze aerodynamic performance across multiple "
-    "angles of attack."
+st.caption(
+    "AirfoilLab | 2D Aerodynamic Analysis and Airfoil Optimization"
 )
-
-polar_min = st.number_input(
-    "Minimum angle of attack (°)",
-    min_value=-15.0,
-    max_value=10.0,
-    value=-4.0,
-    step=1.0,
-    key="polar_min",
-)
-
-polar_max = st.number_input(
-    "Maximum angle of attack (°)",
-    min_value=-5.0,
-    max_value=25.0,
-    value=12.0,
-    step=1.0,
-    key="polar_max",
-)
-
-polar_step = st.number_input(
-    "Angle increment (°)",
-    min_value=0.5,
-    max_value=5.0,
-    value=2.0,
-    step=0.5,
-    key="polar_step",
-)
-
-if st.button("Generate Aerodynamic Polar"):
-
-    if polar_min >= polar_max:
-        st.error("Maximum angle must exceed minimum angle.")
-
-    else:
-        angles = np.arange(
-            polar_min,
-            polar_max + polar_step / 2,
-            polar_step,
-        ).tolist()
-
-        try:
-            with st.spinner("Calculating aerodynamic polar..."):
-
-                if airfoil_type == "NACA 4-Digit":
-
-                    if not valid_designation:
-                        st.error("Enter a valid four-digit NACA designation.")
-                        st.stop()
-
-                    polar_results = analyze_polar(
-                        designation=designation,
-                        angles=angles,
-                        reynolds=reynolds,
-                        n_points=n_points,
-                        chord=chord,
-                    )
-
-                else:
-                    st.warning(
-                        "Polar analysis currently supports NACA 4-digit "
-                        "airfoils only. Custom airfoil polar analysis "
-                        "can be added separately."
-                    )
-                    st.stop()
-
-            st.session_state["polar_results"] = polar_results
-
-        except (RuntimeError, TimeoutError, ValueError) as error:
-            st.error(f"Polar analysis failed: {error}")
-
-if "polar_results" in st.session_state:
-
-    polar_results = st.session_state["polar_results"]
-
-    st.subheader("Aerodynamic Polar Curves")
-
-    polar_fig = plot_aerodynamic_polar(polar_results)
-
-    st.pyplot(polar_fig)
-    plt.close(polar_fig)
-
-    st.subheader("Polar Data")
-    st.dataframe(polar_results, use_container_width=True)
