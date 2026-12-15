@@ -1,7 +1,7 @@
 
+import os
 import subprocess
 import tempfile
-import os
 from pathlib import Path
 
 
@@ -23,9 +23,10 @@ def run_xfoil(
         alpha, cl, cd, cdp, cm, top_xtr, bot_xtr, ld
     """
 
-    executable = Path(xfoil_executable)
-    geometry = Path(geometry_file)
+    executable = Path(xfoil_executable).resolve()
+    geometry = Path(geometry_file).resolve()
 
+    # Validate input files.
     if not executable.is_file():
         raise FileNotFoundError(
             f"XFOIL executable not found: {executable}"
@@ -39,12 +40,16 @@ def run_xfoil(
     if reynolds <= 0:
         raise ValueError("Reynolds number must be positive.")
 
+    # Use a temporary directory without spaces in its path.
     with tempfile.TemporaryDirectory(
         prefix="xfoil_",
-        dir="C:/"
+        dir="C:/",
     ) as temp_dir:
-        polar_file = Path(temp_dir) / "polar.txt"
 
+        temp_path = Path(temp_dir)
+        polar_file = temp_path / "polar.txt"
+
+        # Convert paths to relative paths from XFOIL's directory.
         geometry_for_xfoil = Path(
             os.path.relpath(geometry, executable.parent)
         )
@@ -53,6 +58,7 @@ def run_xfoil(
             os.path.relpath(polar_file, executable.parent)
         )
 
+        # Build the XFOIL command sequence.
         commands = f"""LOAD {geometry_for_xfoil.as_posix()}
 PANE
 OPER
@@ -66,6 +72,7 @@ PACC
 QUIT
 """
 
+        # Execute XFOIL.
         result = subprocess.run(
             [str(executable)],
             input=commands,
@@ -75,11 +82,15 @@ QUIT
             cwd=str(executable.parent),
         )
 
+        # Check process execution.
         if result.returncode != 0:
             raise RuntimeError(
-                f"XFOIL failed:\n{result.stdout}\n{result.stderr}"
+                f"XFOIL process failed.\n\n"
+                f"Output:\n{result.stdout}\n\n"
+                f"Errors:\n{result.stderr}"
             )
 
+        # Check whether XFOIL generated the polar file.
         if not polar_file.exists():
             raise RuntimeError(
                 "XFOIL did not generate a polar file.\n\n"
@@ -87,26 +98,34 @@ QUIT
                 f"XFOIL errors:\n{result.stderr}"
             )
 
+        # Read generated polar data.
         lines = polar_file.read_text(
             errors="replace"
         ).splitlines()
 
+        # Locate the aerodynamic data header.
         header_index = None
 
         for i, line in enumerate(lines):
             columns = line.split()
 
             if columns[:5] == [
-                "alpha", "CL", "CD", "CDp", "CM"
+                "alpha",
+                "CL",
+                "CD",
+                "CDp",
+                "CM",
             ]:
                 header_index = i
                 break
 
         if header_index is None:
             raise RuntimeError(
-                "Could not find aerodynamic data in XFOIL polar."
+                "Could not find aerodynamic data in XFOIL polar.\n\n"
+                f"Polar contents:\n{chr(10).join(lines)}"
             )
 
+        # Extract the first valid operating point.
         data = None
 
         for line in lines[header_index + 1:]:
@@ -114,22 +133,39 @@ QUIT
 
             if len(columns) >= 7:
                 try:
-                    data = [float(value) for value in columns[:7]]
+                    data = [
+                        float(value)
+                        for value in columns[:7]
+                    ]
                     break
+
                 except ValueError:
                     continue
 
         if data is None:
             raise RuntimeError(
-                "No valid aerodynamic operating point was found."
+                "No valid aerodynamic operating point was found.\n\n"
+                f"Polar contents:\n{chr(10).join(lines)}"
             )
 
-        alpha_result, cl, cd, cdp, cm, top_xtr, bot_xtr = data
+        # Unpack aerodynamic coefficients.
+        (
+            alpha_result,
+            cl,
+            cd,
+            cdp,
+            cm,
+            top_xtr,
+            bot_xtr,
+        ) = data
 
         if cd <= 0:
             raise RuntimeError(
                 "XFOIL returned a non-positive drag coefficient."
             )
+
+        # Calculate lift-to-drag ratio.
+        ld = cl / cd
 
         return {
             "alpha": alpha_result,
@@ -139,5 +175,5 @@ QUIT
             "cm": cm,
             "top_xtr": top_xtr,
             "bot_xtr": bot_xtr,
-            "ld": cl / cd,
+            "ld": ld,
         }

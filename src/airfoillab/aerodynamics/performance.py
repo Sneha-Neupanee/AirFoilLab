@@ -83,42 +83,7 @@ def analyze_performance(
         "ld": xfoil_result["ld"],
     }
 
-def analyze_polar(
-    designation: str = "0012",
-    angles: list[float] | None = None,
-    reynolds: float = 500000,
-    n_points: int = 160,
-    chord: float = 1.0,
-    v_inf: float = 1.0,
-) -> list[dict[str, float | str]]:
 
-    if angles is None:
-        angles = list(range(-4, 13, 2))
-
-    results = []
-
-    for alpha in angles:
-        print(f"Analyzing angle of attack: {alpha}°")
-
-        try:
-            result = analyze_performance(
-                designation=designation,
-                alpha=alpha,
-                reynolds=reynolds,
-                n_points=n_points,
-                chord=chord,
-                v_inf=v_inf,
-            )
-
-            results.append(result)
-
-        except (RuntimeError, TimeoutError) as error:
-            print(f"XFOIL failed at {alpha}°: {error}")
-
-    if not results:
-        raise RuntimeError("No valid polar points were calculated.")
-
-    return results
 
 def analyze_custom_airfoil(
     max_camber: float = 0.02,
